@@ -42,6 +42,7 @@ class CustomLoginView(LoginView):
 
 
 class CustomLogoutView(RedirectView):
+    url = reverse_lazy('authentication:signin')
     
     def get(self, request, *args, **kwargs):
         if request.user.is_authenticated:
@@ -74,7 +75,8 @@ class TeacherProfileView(LoginRequiredMixin, UserPassesTestMixin, TemplateView):
     
     def test_func(self):
         return self.request.user.user_type == 'teacher'
-    
+
+
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         teacher = self.request.user
@@ -83,7 +85,7 @@ class TeacherProfileView(LoginRequiredMixin, UserPassesTestMixin, TemplateView):
         teacher_exams = Exam.objects.filter(teacher=teacher).prefetch_related(
             'submissions', 'questions', 'submissions__answers'
         )
-        
+
         # Overall teaching statistics
         total_exams = teacher_exams.count()
         total_submissions = ExamSubmission.objects.filter(
@@ -101,12 +103,13 @@ class TeacherProfileView(LoginRequiredMixin, UserPassesTestMixin, TemplateView):
             )['avg_percentage'] or 0
         else:
             overall_avg_score = 0
-        
+
         # Detailed exam analytics
         exam_analytics = []
         for exam in teacher_exams:
             exam_submissions = exam.submissions.filter(is_completed=True)
-            
+            allocated_time_minutes = exam.duration_minutes
+
             # Basic exam stats
             total_attempts = exam_submissions.count()
             
@@ -128,7 +131,7 @@ class TeacherProfileView(LoginRequiredMixin, UserPassesTestMixin, TemplateView):
                     avg_time=Avg('time_taken')
                 )['avg_time']
                 
-                allocated_time_minutes = exam.duration_minutes
+                #allocated_time_minutes = exam.duration_minutes
                 avg_time_minutes = 0
                 time_efficiency = 0
                 
@@ -201,18 +204,19 @@ class StudentProfileView(LoginRequiredMixin, UserPassesTestMixin, TemplateView):
     
     def test_func(self):
         return self.request.user.user_type == 'student'
-    
-    def get_context_data(self, **kwargs):
+
+    def get_context_data(self, total_exams_taken=None, **kwargs):
         context = super().get_context_data(**kwargs)
         student = self.request.user
-        
-        # Get all exam submissions for this student
+
         all_submissions = ExamSubmission.objects.filter(
             student=student,
             is_completed=True
         ).select_related('exam').order_by('-submitted_at')
-        
-        # Calculate average score
+
+        if total_exams_taken is None:
+            total_exams_taken = all_submissions.count()
+
         if total_exams_taken > 0:
             avg_score = all_submissions.aggregate(
                 avg=Avg('percentage')

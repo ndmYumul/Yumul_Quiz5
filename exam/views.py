@@ -9,7 +9,7 @@ from django.urls import reverse_lazy, reverse
 from django.db import transaction
 from django.contrib.auth import get_user_model
 from django import forms
-from django.http import JsonResponse
+from django.http import JsonResponse, HttpResponse
 import random
 import json
 
@@ -137,9 +137,9 @@ class StudentDashboardView(LoginRequiredMixin, ListView):
         base_queryset = Exam.objects.filter(
             Q(access_type='all_students') |
             Q(access_type='specific_students', allowed_students=user),
-            is_active=True
+            is_active=True,
         )
-        
+
         # Add priority ordering using Case/When
         # Priority: 1 = Active (can take now), 2 = Upcoming, 3 = Expired
         queryset = base_queryset.annotate(
@@ -219,6 +219,9 @@ class ExamCreateView(LoginRequiredMixin, UserPassesTestMixin, CreateView):
     model = Exam
     form_class = ExamForm
     template_name = 'exam/create_exam.html'
+
+    def test_func(self):
+        return self.request.user.is_teacher
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -565,7 +568,10 @@ class StudentExamView(LoginRequiredMixin, UserPassesTestMixin, DetailView):
         context['attempts_made'] = exam.get_student_attempts(student)
         context['remaining_attempts'] = exam.get_remaining_attempts(student)
         context['max_attempts'] = exam.max_attempts
-        
+
+        exam_status = exam.get_status_for_student(student)
+        context['exam_status'] = exam_status
+
         # Check for ongoing submission
         ongoing_submission = exam.submissions.filter(
             student=student, 
